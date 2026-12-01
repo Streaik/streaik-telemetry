@@ -16,7 +16,7 @@ partial class UsageDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261130163126_InitialUsage";
+    public override string LastMigrationId => "20261201164658_AddUsageTokenCounts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -41,9 +41,15 @@ partial class UsageDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(512)
                     .HasColumnType("nvarchar(512)");
 
+                b.Property<long?>("InputTokens")
+                    .HasColumnType("bigint");
+
                 b.Property<string>("Model")
                     .IsRequired()
                     .HasColumnType("nvarchar(max)");
+
+                b.Property<long?>("OutputTokens")
+                    .HasColumnType("bigint");
 
                 b.Property<string>("Provider")
                     .IsRequired()

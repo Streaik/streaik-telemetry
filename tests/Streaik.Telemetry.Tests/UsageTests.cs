@@ -40,7 +40,39 @@ public sealed class UsageTests
         var record = Assert.Single(writer.Rows);
         Assert.Equal("alternate:123", record.UserId);
         Assert.Equal(0m, record.Cost);
+        Assert.Equal(3L, record.InputTokens);
+        Assert.Null(record.OutputTokens);
         Assert.Equal(1, record.Usage.GetProperty("details").GetProperty("cached_tokens").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("""{"input_tokens":5,"output_tokens":2,"total_tokens":99}""", 5L, 2L)]
+    [InlineData("""{"inputTokens":0,"outputTokens":2}""", 0L, 2L)]
+    [InlineData("""{"prompt_tokens":5,"completion_tokens":0}""", 5L, 0L)]
+    [InlineData("""{"promptTokens":5,"completionTokens":2}""", 5L, 2L)]
+    [InlineData("""{"total_input_tokens":3000000000,"total_output_tokens":2}""", 3000000000L, 2L)]
+    [InlineData("""{"input_tokens":-1,"output_tokens":2.5,"total_tokens":10}""", null, null)]
+    [InlineData("""{"input_tokens":"5","output_tokens":9223372036854775808}""", null, null)]
+    [InlineData("""{"details":{"input_tokens":5},"total_tokens":5}""", null, null)]
+    public async Task RecorderReadsOnlyReportedTopLevelTokenCounts(string json, long? input, long? output)
+    {
+        var writer = new MemoryWriter();
+        var recorder = new UsageRecorder(writer, new AlternateUser(), NullLogger<UsageRecorder>.Instance);
+        using var document = JsonDocument.Parse(json);
+        await recorder.RecordAsync(null, "/usage", "provider", "model", document.RootElement, 0.125m);
+        var record = Assert.Single(writer.Rows);
+        Assert.Equal(input, record.InputTokens);
+        Assert.Equal(output, record.OutputTokens);
+        Assert.Equal(0.125m, record.Cost);
+        Assert.True(JsonElement.DeepEquals(document.RootElement, record.Usage));
+    }
+
+    [Fact]
+    public void SqlTelemetryIsNotRegisteredWithoutAConnectionString()
+    {
+        using var services = new ServiceCollection().AddStreaikSqlUsageTelemetry<EntraUsageUserIdResolver>(null)
+            .BuildServiceProvider();
+        Assert.Null(services.GetService<UsageRecorder>());
     }
 
     [Fact]
@@ -59,6 +91,11 @@ public sealed class UsageTests
         Assert.Contains("[Usage] nvarchar(max) NOT NULL", sql);
         Assert.Contains("[Cost] decimal(28,12) NULL", sql);
         Assert.Contains("IX_UsageRecords_UserId_Timestamp", sql);
+        var upgrade = db.GetService<IMigrator>().GenerateScript(fromMigration: "InitialUsage");
+        Assert.Contains("ALTER TABLE [dbo].[UsageRecords] ADD [InputTokens] bigint NULL;", upgrade);
+        Assert.Contains("ALTER TABLE [dbo].[UsageRecords] ADD [OutputTokens] bigint NULL;", upgrade);
+        Assert.DoesNotContain("[TotalTokens]", upgrade);
+        Assert.DoesNotContain("UPDATE [dbo].[UsageRecords]", upgrade);
         Assert.False(db.Database.HasPendingModelChanges());
     }
 

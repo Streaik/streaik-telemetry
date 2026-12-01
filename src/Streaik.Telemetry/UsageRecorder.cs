@@ -14,10 +14,12 @@ public sealed class UsageRecorder(IUsageWriter writer, IUsageUserIdResolver user
         {
             if (!UsagePayload.HasMeasurements(usage)) return;
             if (users.Resolve(principal) is not { } userId || string.IsNullOrWhiteSpace(userId)) return;
+            var (input, output) = UsagePayload.TokenCounts(usage);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
             await writer.WriteAsync(new UsageRecord
             {
-                UserId = userId, Endpoint = endpoint, Provider = provider, Model = model, Usage = usage.Clone(), Cost = cost
+                UserId = userId, Endpoint = endpoint, Provider = provider, Model = model, Usage = usage.Clone(), Cost = cost,
+                InputTokens = input, OutputTokens = output
             }, timeout.Token);
         }
         catch (Exception error)

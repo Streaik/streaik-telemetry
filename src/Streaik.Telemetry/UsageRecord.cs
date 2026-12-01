@@ -12,6 +12,8 @@ public sealed class UsageRecord
     public required string Model { get; init; }
     public required JsonElement Usage { get; init; }
     public decimal? Cost { get; init; }
+    public long? InputTokens { get; init; }
+    public long? OutputTokens { get; init; }
 }
 
 public interface IUsageWriter
