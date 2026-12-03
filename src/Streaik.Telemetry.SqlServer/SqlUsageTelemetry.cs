@@ -22,16 +22,6 @@ public static class SqlUsageTelemetry
     }
 }
 
-internal sealed class SqlUsageWriter(IDbContextFactory<UsageDbContext> factory) : IUsageWriter
-{
-    public async Task WriteAsync(UsageRecord record, CancellationToken cancellationToken)
-    {
-        await using var db = await factory.CreateDbContextAsync(cancellationToken);
-        db.UsageRecords.Add(record);
-        await db.SaveChangesAsync(cancellationToken);
-    }
-}
-
 internal sealed class UsageDbContextDesignFactory : IDesignTimeDbContextFactory<UsageDbContext>
 {
     public UsageDbContext CreateDbContext(string[] args)

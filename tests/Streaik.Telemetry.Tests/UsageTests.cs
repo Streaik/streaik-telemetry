@@ -91,12 +91,53 @@ public sealed class UsageTests
         Assert.Contains("[Usage] nvarchar(max) NOT NULL", sql);
         Assert.Contains("[Cost] decimal(28,12) NULL", sql);
         Assert.Contains("IX_UsageRecords_UserId_Timestamp", sql);
-        var upgrade = db.GetService<IMigrator>().GenerateScript(fromMigration: "InitialUsage");
+        var upgrade = db.GetService<IMigrator>().GenerateScript(fromMigration: "InitialUsage", toMigration: "AddUsageTokenCounts");
         Assert.Contains("ALTER TABLE [dbo].[UsageRecords] ADD [InputTokens] bigint NULL;", upgrade);
         Assert.Contains("ALTER TABLE [dbo].[UsageRecords] ADD [OutputTokens] bigint NULL;", upgrade);
         Assert.DoesNotContain("[TotalTokens]", upgrade);
         Assert.DoesNotContain("UPDATE [dbo].[UsageRecords]", upgrade);
         Assert.False(db.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
+    public void NormalizationScriptsBackfillBeforeRemovingEitherRepresentation()
+    {
+        using var db = new UsageDbContext(new DbContextOptionsBuilder<UsageDbContext>()
+            .UseSqlServer("Server=localhost;Database=StreaikTelemetry;Integrated Security=true").Options);
+        var migrator = db.GetService<IMigrator>();
+        var projection = db.Model.FindEntityType(typeof(UsageRecord))!;
+        Assert.Null(projection.FindPrimaryKey());
+        Assert.Equal("UsageRecordsExpanded", projection.GetViewName());
+
+        var upgrade = migrator.GenerateScript("AddUsageTokenCounts", "NormalizeUsageDimensions", MigrationsSqlGenerationOptions.Idempotent);
+        Assert.Contains("CREATE UNIQUE INDEX [IX_UsageSubjects_Digest]", upgrade);
+        Assert.Contains("CREATE UNIQUE INDEX [IX_UsageEndpoints_Digest]", upgrade);
+        Assert.Contains("CREATE UNIQUE INDEX [IX_UsageTargets_Digest]", upgrade);
+        Assert.Contains("[Model] nvarchar(max) NOT NULL", upgrade);
+        Assert.Contains("CREATE INDEX [IX_UsageRecords_SubjectId_Timestamp]", upgrade);
+        Assert.Contains("FOREIGN KEY ([SubjectId])", upgrade);
+        Assert.Contains("FOREIGN KEY ([EndpointId])", upgrade);
+        Assert.Contains("FOREIGN KEY ([TargetId])", upgrade);
+        Assert.Contains("CREATE VIEW [dbo].[UsageRecordsExpanded]", upgrade);
+        AssertOrdered(upgrade, "BEGIN TRANSACTION", "UPDATE r SET [SubjectId]", "THROW 51001",
+            "ALTER COLUMN [SubjectId] int NOT NULL", "DROP COLUMN [UserId]", "COMMIT");
+
+        var downgrade = migrator.GenerateScript("NormalizeUsageDimensions", "AddUsageTokenCounts");
+        AssertOrdered(downgrade, "BEGIN TRANSACTION", "ADD [UserId] nvarchar(400) NULL", "UPDATE r SET [UserId]",
+            "THROW 51002", "ALTER COLUMN [UserId] nvarchar(400) NOT NULL", "DROP COLUMN [SubjectId]", "COMMIT");
+        Assert.DoesNotContain("DROP TABLE [dbo].[UsageRecords]", upgrade);
+        Assert.DoesNotContain("DROP TABLE [dbo].[UsageRecords]", downgrade);
+    }
+
+    private static void AssertOrdered(string sql, params string[] statements)
+    {
+        var offset = 0;
+        foreach (var statement in statements)
+        {
+            var index = sql.IndexOf(statement, offset, StringComparison.Ordinal);
+            Assert.True(index >= 0, $"Expected SQL after offset {offset}: {statement}");
+            offset = index + statement.Length;
+        }
     }
 
     private static ClaimsPrincipal Principal(string tenant, string user, string? authenticationType)

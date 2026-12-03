@@ -16,7 +16,7 @@ partial class UsageDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261201164658_AddUsageTokenCounts";
+    public override string LastMigrationId => "20261203072349_NormalizeUsageDimensions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -27,7 +27,32 @@ partial class UsageDbContextModelSnapshot : ModelSnapshot
 
         SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
-        modelBuilder.Entity("Streaik.Telemetry.UsageRecord", b =>
+        modelBuilder.Entity("Streaik.Telemetry.SqlServer.UsageEndpoint", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<byte[]>("Digest")
+                    .IsRequired()
+                    .HasColumnType("binary(32)");
+
+                b.Property<string>("Endpoint")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("nvarchar(512)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Digest")
+                    .IsUnique();
+
+                b.ToTable("UsageEndpoints", "dbo");
+            });
+
+        modelBuilder.Entity("Streaik.Telemetry.SqlServer.UsageEventRow", b =>
             {
                 b.Property<Guid>("Id")
                     .HasColumnType("uniqueidentifier");
@@ -36,10 +61,102 @@ partial class UsageDbContextModelSnapshot : ModelSnapshot
                     .HasPrecision(28, 12)
                     .HasColumnType("decimal(28,12)");
 
+                b.Property<int>("EndpointId")
+                    .HasColumnType("int");
+
+                b.Property<long?>("InputTokens")
+                    .HasColumnType("bigint");
+
+                b.Property<long?>("OutputTokens")
+                    .HasColumnType("bigint");
+
+                b.Property<int>("SubjectId")
+                    .HasColumnType("int");
+
+                b.Property<int>("TargetId")
+                    .HasColumnType("int");
+
+                b.Property<DateTimeOffset>("Timestamp")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("Usage")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SubjectId", "Timestamp");
+
+                b.ToTable("UsageRecords", "dbo");
+            });
+
+        modelBuilder.Entity("Streaik.Telemetry.SqlServer.UsageSubject", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<byte[]>("Digest")
+                    .IsRequired()
+                    .HasColumnType("binary(32)");
+
+                b.Property<string>("Subject")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("nvarchar(400)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Digest")
+                    .IsUnique();
+
+                b.ToTable("UsageSubjects", "dbo");
+            });
+
+        modelBuilder.Entity("Streaik.Telemetry.SqlServer.UsageTarget", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<byte[]>("Digest")
+                    .IsRequired()
+                    .HasColumnType("binary(32)");
+
+                b.Property<string>("Model")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<string>("Provider")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("nvarchar(128)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Digest")
+                    .IsUnique();
+
+                b.ToTable("UsageTargets", "dbo");
+            });
+
+        modelBuilder.Entity("Streaik.Telemetry.UsageRecord", b =>
+            {
+                b.Property<decimal?>("Cost")
+                    .HasPrecision(28, 12)
+                    .HasColumnType("decimal(28,12)");
+
                 b.Property<string>("Endpoint")
                     .IsRequired()
                     .HasMaxLength(512)
                     .HasColumnType("nvarchar(512)");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uniqueidentifier");
 
                 b.Property<long?>("InputTokens")
                     .HasColumnType("bigint");
@@ -68,11 +185,30 @@ partial class UsageDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("nvarchar(400)");
 
-                b.HasKey("Id");
+                b.ToTable((string)null);
 
-                b.HasIndex("UserId", "Timestamp");
+                b.ToView("UsageRecordsExpanded", "dbo");
+            });
 
-                b.ToTable("UsageRecords", "dbo");
+        modelBuilder.Entity("Streaik.Telemetry.SqlServer.UsageEventRow", b =>
+            {
+                b.HasOne("Streaik.Telemetry.SqlServer.UsageEndpoint", null)
+                    .WithMany()
+                    .HasForeignKey("EndpointId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired();
+
+                b.HasOne("Streaik.Telemetry.SqlServer.UsageSubject", null)
+                    .WithMany()
+                    .HasForeignKey("SubjectId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired();
+
+                b.HasOne("Streaik.Telemetry.SqlServer.UsageTarget", null)
+                    .WithMany()
+                    .HasForeignKey("TargetId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired();
             });
 #pragma warning restore 612, 618
     }
