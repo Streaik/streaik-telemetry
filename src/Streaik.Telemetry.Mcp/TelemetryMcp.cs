@@ -13,7 +13,7 @@ namespace Streaik.Telemetry.Mcp;
 public static class TelemetryMcp
 {
     public const string Id = "ai-telemetry";
-    public const string Path = "/mcp/" + Id;
+    public const string Path = "/" + Id;
     private const string Title = "AI Telemetry";
     private const string Description = "Read recorded AI usage, users, endpoints, and provider/model targets.";
     private const string Version = "1.0.0";
