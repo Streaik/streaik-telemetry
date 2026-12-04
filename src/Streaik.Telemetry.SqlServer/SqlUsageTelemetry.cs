@@ -17,6 +17,7 @@ public static class SqlUsageTelemetry
         services.AddDbContextFactory<UsageDbContext>(options => options.UseSqlServer(connectionString));
         services.TryAddSingleton<IUsageUserIdResolver, TUserIdResolver>();
         services.TryAddSingleton<IUsageWriter, SqlUsageWriter>();
+        services.TryAddSingleton<IUsageReader, SqlUsageReader>();
         services.TryAddSingleton<UsageRecorder>();
         return services;
     }

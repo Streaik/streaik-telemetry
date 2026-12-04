@@ -1,4 +1,5 @@
 using System.Data;
+using System.Data.SqlTypes;
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +10,18 @@ namespace Streaik.Telemetry.Tests;
 
 public sealed class SqlServerUsageTests
 {
+    [Fact]
+    public void Event_cursor_comparison_and_sort_translate_to_sql_server()
+    {
+        using var db = new UsageDbContext(new DbContextOptionsBuilder<UsageDbContext>()
+            .UseSqlServer("Server=localhost;Database=StreaikTelemetry;Integrated Security=true").Options);
+        var sql = SqlUsageReader.EventPage(db.UsageRecords, (DateTimeOffset.UtcNow, Guid.NewGuid()), 1).ToQueryString();
+        Assert.Contains("SELECT TOP(", sql);
+        Assert.Contains(".[Timestamp] < ", sql);
+        Assert.Contains(".[Id] < ", sql);
+        Assert.Matches(@"ORDER BY \[\w+\]\.\[Timestamp\] DESC, \[\w+\]\.\[Id\] DESC", sql);
+    }
+
     [SqlServerFact]
     public async Task UpAndDownPreserveEveryFieldAndDistinctLabelsIncludingNewEvents()
     {
@@ -81,7 +94,63 @@ public sealed class SqlServerUsageTests
         });
     }
 
-    private static async Task WithDatabase(Func<UsageDbContext, IUsageWriter, Task> run)
+    [SqlServerFact]
+    public async Task Reader_pages_all_four_sets_and_filters_events_exactly()
+    {
+        await WithDatabase(async (db, writer, reader) =>
+        {
+            await db.Database.MigrateAsync();
+            var instant = new DateTimeOffset(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
+            UsageRecord[] rows = [
+                Event(subject: "subject", timestamp: instant),
+                Event(subject: "subject", timestamp: instant.ToOffset(TimeSpan.FromHours(2))),
+                Event(subject: "Subject", endpoint: "/USAGE", model: "model ", timestamp: instant),
+                Event(subject: "subject ", endpoint: "/USAGE", model: "model ", timestamp: instant.AddSeconds(1)),
+                Event(subject: "subject", endpoint: "/older", model: "older", timestamp: instant.AddSeconds(-1)),
+            ];
+            var ct = CancellationToken.None;
+            foreach (var row in rows) await writer.WriteAsync(row, ct);
+
+            Assert.Equal(new[] { "subject", "Subject", "subject " }, (await ReadPages(reader.ListUsersAsync)).Select(row => row.UserId));
+            Assert.Equal(new[] { "/usage", "/USAGE", "/older" }, (await ReadPages(reader.ListEndpointsAsync)).Select(row => row.Endpoint));
+            Assert.Equal(new[] { "model", "model ", "older" }, (await ReadPages(reader.ListTargetsAsync)).Select(row => row.Model));
+
+            var events = await ReadPages((page, token) => reader.ListEventsAsync(page, new(), token));
+            var ordered = rows.OrderByDescending(row => row.Timestamp).ThenByDescending(row => new SqlGuid(row.Id));
+            Assert.Equal(ordered.Select(row => row.Id), events.Select(row => row.Id));
+            Assert.All(events, row => Assert.Equal(3_000_000_000, row.Usage.GetProperty("input_tokens").GetInt64()));
+
+            var filter = new UsageEventFilter("subject", instant.ToOffset(TimeSpan.FromHours(1)), instant.AddSeconds(1));
+            var matches = await ReadPages((page, token) => reader.ListEventsAsync(page, filter, token));
+            Assert.Equal(ordered.Where(row => row == rows[0] || row == rows[1]).Select(row => row.Id), matches.Select(row => row.Id));
+            Assert.Empty((await reader.ListEventsAsync(new(), new("SUBJECT"), ct)).Items);
+
+            var first = await reader.ListEventsAsync(new(1), filter, ct);
+            await Assert.ThrowsAsync<UsageQueryException>(() => reader.ListEventsAsync(new(1, first.NextCursor), filter with { UserId = "Subject" }, ct));
+            await Assert.ThrowsAsync<UsageQueryException>(() => reader.ListUsersAsync(new(1, first.NextCursor), ct));
+            await Assert.ThrowsAsync<UsageQueryException>(() => reader.ListEventsAsync(new(), new(From: instant, To: instant), ct));
+        });
+    }
+
+    private static async Task<T[]> ReadPages<T>(Func<UsagePageRequest, CancellationToken, Task<UsagePage<T>>> read)
+    {
+        var items = new List<T>();
+        var cursors = new HashSet<string>();
+        string? cursor = null;
+        do
+        {
+            var page = await read(new(1, cursor), CancellationToken.None);
+            items.Add(Assert.Single(page.Items));
+            cursor = page.NextCursor;
+            if (cursor is not null) Assert.True(cursors.Add(cursor));
+        } while (cursor is not null);
+        return items.ToArray();
+    }
+
+    private static Task WithDatabase(Func<UsageDbContext, IUsageWriter, Task> run) =>
+        WithDatabase((db, writer, _) => run(db, writer));
+
+    private static async Task WithDatabase(Func<UsageDbContext, IUsageWriter, IUsageReader, Task> run)
     {
         var connection = new SqlConnectionStringBuilder(Environment.GetEnvironmentVariable(SqlServerFactAttribute.Variable))
         {
@@ -93,7 +162,7 @@ public sealed class SqlServerUsageTests
         await using var db = await services.GetRequiredService<IDbContextFactory<UsageDbContext>>().CreateDbContextAsync();
         try
         {
-            await run(db, services.GetRequiredService<IUsageWriter>());
+            await run(db, services.GetRequiredService<IUsageWriter>(), services.GetRequiredService<IUsageReader>());
         }
         finally
         {
@@ -103,10 +172,10 @@ public sealed class SqlServerUsageTests
 
     private static UsageRecord Event(Guid? id = null, string subject = "subject", string endpoint = "/usage",
         string provider = "provider", string model = "model", decimal? cost = 0.012345678901m,
-        long? input = 3_000_000_000, long? output = 0) => new()
+        long? input = 3_000_000_000, long? output = 0, DateTimeOffset? timestamp = null) => new()
     {
         Id = id ?? Guid.NewGuid(),
-        Timestamp = new DateTimeOffset(2026, 12, 2, 5, 6, 7, TimeSpan.FromMinutes(90)).AddTicks(1234567),
+        Timestamp = timestamp ?? new DateTimeOffset(2026, 12, 2, 5, 6, 7, TimeSpan.FromMinutes(90)).AddTicks(1234567),
         UserId = subject,
         Endpoint = endpoint,
         Provider = provider,

@@ -1,5 +1,6 @@
 <Solution>
   <Project Path="src/Streaik.Telemetry/Streaik.Telemetry.csproj" />
   <Project Path="src/Streaik.Telemetry.SqlServer/Streaik.Telemetry.SqlServer.csproj" />
+  <Project Path="src/Streaik.Telemetry.Mcp/Streaik.Telemetry.Mcp.csproj" />
   <Project Path="tests/Streaik.Telemetry.Tests/Streaik.Telemetry.Tests.csproj" />
 </Solution>

@@ -73,6 +73,20 @@ public sealed class UsageTests
         using var services = new ServiceCollection().AddStreaikSqlUsageTelemetry<EntraUsageUserIdResolver>(null)
             .BuildServiceProvider();
         Assert.Null(services.GetService<UsageRecorder>());
+        Assert.Null(services.GetService<IUsageReader>());
+    }
+
+    [Fact]
+    public async Task SqlReaderRejectsInvalidPageArgumentsBeforeConnecting()
+    {
+        using var services = new ServiceCollection().AddStreaikSqlUsageTelemetry<EntraUsageUserIdResolver>(
+            "Server=localhost;Database=StreaikTelemetry;Integrated Security=true").BuildServiceProvider();
+        var reader = services.GetRequiredService<IUsageReader>();
+        Assert.Equal(50, new UsagePageRequest().GetSize());
+        await Assert.ThrowsAsync<UsageQueryException>(() => reader.ListUsersAsync(new(101), CancellationToken.None));
+        await Assert.ThrowsAsync<UsageQueryException>(() => reader.ListEndpointsAsync(new(Cursor: "invalid!"), CancellationToken.None));
+        var now = DateTimeOffset.UtcNow;
+        await Assert.ThrowsAsync<UsageQueryException>(() => reader.ListEventsAsync(new(), new(From: now, To: now), CancellationToken.None));
     }
 
     [Fact]
