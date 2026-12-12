@@ -24,6 +24,7 @@ internal sealed class UsageTarget
 
 internal sealed class UsageEventRow
 {
+    public string? ClientName { get; init; }
     public Guid Id { get; init; }
     public DateTimeOffset Timestamp { get; init; }
     public int SubjectId { get; init; }

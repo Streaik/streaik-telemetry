@@ -47,7 +47,7 @@ public static class TelemetryMcp
         }, authorizationPolicy, corsPolicy);
     }
 
-    [Description("List distinct user identifiers recorded in AI telemetry. This is not a directory lookup." + PageResult)]
+    [Description("List distinct recorded user identifiers and their last known client names. This is not a directory lookup." + PageResult)]
     [McpServerTool(Name = "ai_telemetry_list_users", Title = "List telemetry users", ReadOnly = true, OpenWorld = false,
         UseStructuredContent = true, OutputSchemaType = typeof(UsagePage<UsageUser>))]
     private static Task<UsagePage<UsageUser>> ListUsers(IServiceProvider services, CancellationToken ct,
@@ -68,7 +68,7 @@ public static class TelemetryMcp
         [Description(PageSizeHelp)] int? pageSize = null, [Description(CursorHelp)] string? cursor = null) =>
         ReadAsync(() => services.GetRequiredService<IUsageReader>().ListTargetsAsync(new(pageSize, cursor), ct));
 
-    [Description("List AI usage events and their token counts, cost when available, and provider measurements, newest first."
+    [Description("List AI usage events with client names, token counts, cost, and provider measurements when available, newest first."
         + " Optional filters narrow the results to a user and time window." + PageResult)]
     [McpServerTool(Name = "ai_telemetry_list_events", Title = "List telemetry events", ReadOnly = true, OpenWorld = false,
         UseStructuredContent = true, OutputSchemaType = typeof(UsagePage<UsageEvent>))]

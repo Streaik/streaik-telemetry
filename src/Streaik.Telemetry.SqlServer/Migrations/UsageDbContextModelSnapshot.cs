@@ -16,13 +16,13 @@ partial class UsageDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261203072349_NormalizeUsageDimensions";
+    public override string LastMigrationId => "20261212151544_AddUsageClientName";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
-            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
         SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -56,6 +56,10 @@ partial class UsageDbContextModelSnapshot : ModelSnapshot
             {
                 b.Property<Guid>("Id")
                     .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("ClientName")
+                    .HasMaxLength(2048)
+                    .HasColumnType("nvarchar(2048)");
 
                 b.Property<decimal?>("Cost")
                     .HasPrecision(28, 12)
@@ -146,6 +150,10 @@ partial class UsageDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Streaik.Telemetry.UsageRecord", b =>
             {
+                b.Property<string>("ClientName")
+                    .HasMaxLength(2048)
+                    .HasColumnType("nvarchar(2048)");
+
                 b.Property<decimal?>("Cost")
                     .HasPrecision(28, 12)
                     .HasColumnType("decimal(28,12)");

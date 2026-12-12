@@ -12,14 +12,15 @@ internal sealed class SqlUsageWriter(IDbContextFactory<UsageDbContext> factory) 
         Resolve("UsageTargets", "TargetId", ("Provider", "@provider"), ("Model", "@model")) + "\n" +
         """
         INSERT INTO [dbo].[UsageRecords]
-            ([Id], [Timestamp], [SubjectId], [EndpointId], [TargetId], [Usage], [Cost], [InputTokens], [OutputTokens])
-        VALUES (@id, @timestamp, @SubjectId, @EndpointId, @TargetId, @usage, @cost, @inputTokens, @outputTokens);
+            ([Id], [Timestamp], [SubjectId], [EndpointId], [TargetId], [Usage], [Cost], [InputTokens], [OutputTokens], [ClientName])
+        VALUES (@id, @timestamp, @SubjectId, @EndpointId, @TargetId, @usage, @cost, @inputTokens, @outputTokens, @clientName);
         """;
 
     public async Task WriteAsync(UsageRecord record, CancellationToken cancellationToken)
     {
         // Parameter sizes are explicit to give lookups stable plans. Reject rather than truncate.
-        if (record.UserId.Length > 400 || record.Endpoint.Length > 512 || record.Provider.Length > 128)
+        if (record.UserId.Length > 400 || record.Endpoint.Length > 512 || record.Provider.Length > 128
+            || record.ClientName is { Length: > UsageRecord.MaxClientNameLength })
             throw new ArgumentException("A usage label exceeds its SQL Server column length.", nameof(record));
 
         for (var attempt = 0; ; attempt++)
@@ -31,6 +32,7 @@ internal sealed class SqlUsageWriter(IDbContextFactory<UsageDbContext> factory) 
                 await db.Database.ExecuteSqlRawAsync(InsertEvent, new object[]
                 {
                     new SqlParameter("@subject", SqlDbType.NVarChar, 400) { Value = record.UserId },
+                    new SqlParameter("@clientName", SqlDbType.NVarChar, UsageRecord.MaxClientNameLength) { Value = (object?)record.ClientName ?? DBNull.Value },
                     new SqlParameter("@endpoint", SqlDbType.NVarChar, 512) { Value = record.Endpoint },
                     new SqlParameter("@provider", SqlDbType.NVarChar, 128) { Value = record.Provider },
                     new SqlParameter("@model", SqlDbType.NVarChar, -1) { Value = record.Model },

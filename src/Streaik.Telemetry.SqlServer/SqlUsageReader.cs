@@ -11,7 +11,10 @@ internal sealed class SqlUsageReader(IDbContextFactory<UsageDbContext> factory) 
 {
     public Task<UsagePage<UsageUser>> ListUsersAsync(UsagePageRequest page, CancellationToken cancellationToken) =>
         ListDimensionAsync("users", page, (db, after) => db.Set<UsageSubject>().AsNoTracking()
-            .Where(row => row.Id > after).OrderBy(row => row.Id).Select(row => new Dimension<UsageUser>(row.Id, new(row.Subject))), cancellationToken);
+            .Where(row => row.Id > after).OrderBy(row => row.Id).Select(row => new Dimension<UsageUser>(row.Id,
+                new(row.Subject, db.Set<UsageEventRow>().Where(evt => evt.SubjectId == row.Id && evt.ClientName != null)
+                    .OrderByDescending(evt => evt.Timestamp).ThenByDescending(evt => evt.Id)
+                    .Select(evt => evt.ClientName).FirstOrDefault()))), cancellationToken);
 
     public Task<UsagePage<UsageEndpointInfo>> ListEndpointsAsync(UsagePageRequest page, CancellationToken cancellationToken) =>
         ListDimensionAsync("endpoints", page, (db, after) => db.Set<UsageEndpoint>().AsNoTracking()
@@ -70,7 +73,7 @@ internal sealed class SqlUsageReader(IDbContextFactory<UsageDbContext> factory) 
         if (to is { } upper) records = records.Where(row => row.Timestamp < upper);
         var rows = await EventPage(records, after, size).ToListAsync(cancellationToken);
         return new(rows.Take(size).Select(row => new UsageEvent(row.Id, row.Timestamp, row.UserId, row.Endpoint, row.Provider, row.Model,
-                row.InputTokens, row.OutputTokens, row.Cost, row.Usage)).ToArray(),
+                row.InputTokens, row.OutputTokens, row.Cost, row.Usage, row.ClientName)).ToArray(),
             rows.Count > size ? Encode(kind, FormattableString.Invariant($"{rows[size - 1].Timestamp.UtcTicks}:{rows[size - 1].Id:N}")) : null);
     }
 

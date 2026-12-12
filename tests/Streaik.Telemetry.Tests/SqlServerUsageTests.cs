@@ -103,21 +103,24 @@ public sealed class SqlServerUsageTests
             var instant = new DateTimeOffset(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
             UsageRecord[] rows = [
                 Event(subject: "subject", timestamp: instant),
-                Event(subject: "subject", timestamp: instant.ToOffset(TimeSpan.FromHours(2))),
-                Event(subject: "Subject", endpoint: "/USAGE", model: "model ", timestamp: instant),
+                Event(subject: "subject", timestamp: instant.ToOffset(TimeSpan.FromHours(2)), clientName: "Chat (Windows)"),
+                Event(subject: "Subject", endpoint: "/USAGE", model: "model ", timestamp: instant, clientName: "ReviewAgent"),
                 Event(subject: "subject ", endpoint: "/USAGE", model: "model ", timestamp: instant.AddSeconds(1)),
-                Event(subject: "subject", endpoint: "/older", model: "older", timestamp: instant.AddSeconds(-1)),
+                Event(subject: "subject", endpoint: "/older", model: "older", timestamp: instant.AddSeconds(-1), clientName: "Chat (web)"),
+                Event(subject: "subject", timestamp: instant.AddSeconds(2)),
             ];
             var ct = CancellationToken.None;
             foreach (var row in rows) await writer.WriteAsync(row, ct);
 
-            Assert.Equal(new[] { "subject", "Subject", "subject " }, (await ReadPages(reader.ListUsersAsync)).Select(row => row.UserId));
+            UsageUser[] expectedUsers = [new("subject", "Chat (Windows)"), new("Subject", "ReviewAgent"), new("subject ")];
+            Assert.Equal(expectedUsers, await ReadPages(reader.ListUsersAsync));
             Assert.Equal(new[] { "/usage", "/USAGE", "/older" }, (await ReadPages(reader.ListEndpointsAsync)).Select(row => row.Endpoint));
             Assert.Equal(new[] { "model", "model ", "older" }, (await ReadPages(reader.ListTargetsAsync)).Select(row => row.Model));
 
             var events = await ReadPages((page, token) => reader.ListEventsAsync(page, new(), token));
             var ordered = rows.OrderByDescending(row => row.Timestamp).ThenByDescending(row => new SqlGuid(row.Id));
             Assert.Equal(ordered.Select(row => row.Id), events.Select(row => row.Id));
+            Assert.Equal(ordered.Select(row => row.ClientName), events.Select(row => row.ClientName));
             Assert.All(events, row => Assert.Equal(3_000_000_000, row.Usage.GetProperty("input_tokens").GetInt64()));
 
             var filter = new UsageEventFilter("subject", instant.ToOffset(TimeSpan.FromHours(1)), instant.AddSeconds(1));
@@ -172,11 +175,12 @@ public sealed class SqlServerUsageTests
 
     private static UsageRecord Event(Guid? id = null, string subject = "subject", string endpoint = "/usage",
         string provider = "provider", string model = "model", decimal? cost = 0.012345678901m,
-        long? input = 3_000_000_000, long? output = 0, DateTimeOffset? timestamp = null) => new()
+        long? input = 3_000_000_000, long? output = 0, DateTimeOffset? timestamp = null, string? clientName = null) => new()
     {
         Id = id ?? Guid.NewGuid(),
         Timestamp = timestamp ?? new DateTimeOffset(2026, 12, 2, 5, 6, 7, TimeSpan.FromMinutes(90)).AddTicks(1234567),
         UserId = subject,
+        ClientName = clientName,
         Endpoint = endpoint,
         Provider = provider,
         Model = model,
@@ -207,7 +211,8 @@ public sealed class SqlServerUsageTests
 
     private static async Task AssertRows(UsageDbContext db, UsageRecord[] expected, bool normalized)
     {
-        var query = normalized ? db.UsageRecords : db.UsageRecords.FromSqlRaw("SELECT * FROM [dbo].[UsageRecords]");
+        var query = normalized ? db.UsageRecords : db.UsageRecords.FromSqlRaw(
+            "SELECT *, CAST(NULL AS nvarchar(2048)) AS [ClientName] FROM [dbo].[UsageRecords]");
         var actual = await query.ToDictionaryAsync(row => row.Id);
         Assert.Equal(expected.Length, actual.Count);
         foreach (var row in expected)
@@ -215,6 +220,7 @@ public sealed class SqlServerUsageTests
             var stored = actual[row.Id];
             Assert.True(row.Timestamp.EqualsExact(stored.Timestamp));
             Assert.Equal(row.UserId, stored.UserId);
+            Assert.Equal(row.ClientName, stored.ClientName);
             Assert.Equal(row.Endpoint, stored.Endpoint);
             Assert.Equal(row.Provider, stored.Provider);
             Assert.Equal(row.Model, stored.Model);

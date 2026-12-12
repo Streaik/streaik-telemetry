@@ -37,6 +37,7 @@ public sealed class UsageDbContext(DbContextOptions<UsageDbContext> options) : D
         var fact = modelBuilder.Entity<UsageEventRow>();
         fact.ToTable("UsageRecords", "dbo");
         fact.Property(row => row.Id).ValueGeneratedNever();
+        fact.Property(row => row.ClientName).HasMaxLength(UsageRecord.MaxClientNameLength);
         fact.Property(row => row.Cost).HasPrecision(28, 12);
         fact.Property(row => row.Usage).HasColumnType("nvarchar(max)");
         fact.HasOne<UsageSubject>().WithMany().HasForeignKey(row => row.SubjectId).OnDelete(DeleteBehavior.NoAction);
@@ -47,6 +48,7 @@ public sealed class UsageDbContext(DbContextOptions<UsageDbContext> options) : D
         var usage = modelBuilder.Entity<UsageRecord>();
         usage.HasNoKey().ToView("UsageRecordsExpanded", "dbo");
         usage.Property(row => row.UserId).HasMaxLength(400);
+        usage.Property(row => row.ClientName).HasMaxLength(UsageRecord.MaxClientNameLength);
         usage.Property(row => row.Endpoint).HasMaxLength(512);
         usage.Property(row => row.Provider).HasMaxLength(128);
         usage.Property(row => row.Cost).HasPrecision(28, 12);

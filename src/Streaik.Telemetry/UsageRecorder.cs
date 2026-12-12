@@ -8,7 +8,7 @@ namespace Streaik.Telemetry;
 public sealed class UsageRecorder(IUsageWriter writer, IUsageUserIdResolver users, ILogger<UsageRecorder> logger)
 {
     public async Task RecordAsync(ClaimsPrincipal? principal, string endpoint, string provider, string model,
-        JsonElement usage, decimal? cost = null)
+        JsonElement usage, decimal? cost = null, string? clientName = null)
     {
         try
         {
@@ -19,6 +19,8 @@ public sealed class UsageRecorder(IUsageWriter writer, IUsageUserIdResolver user
             await writer.WriteAsync(new UsageRecord
             {
                 UserId = userId, Endpoint = endpoint, Provider = provider, Model = model, Usage = usage.Clone(), Cost = cost,
+                ClientName = clientName is { Length: <= UsageRecord.MaxClientNameLength }
+                    && !string.IsNullOrWhiteSpace(clientName) && !clientName.Any(char.IsControl) ? clientName : null,
                 InputTokens = input, OutputTokens = output
             }, timeout.Token);
         }

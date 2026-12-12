@@ -35,7 +35,8 @@ public sealed record UsagePage<T>(
     [property: Description("Pass this opaque cursor to the same tool with the same filters, or stop if null.")] string? NextCursor);
 
 public sealed record UsageUser(
-    [property: Description("The recorded user identifier; not a directory profile.")] string UserId);
+    [property: Description("The recorded user identifier; not a directory profile.")] string UserId,
+    [property: Description("The client name from the user's most recent event that supplied one.")] string? ClientName = null);
 
 public sealed record UsageEndpointInfo(string Endpoint);
 
@@ -43,4 +44,5 @@ public sealed record UsageTargetInfo(string Provider, string Model);
 
 public sealed record UsageEvent(Guid Id, DateTimeOffset Timestamp, string UserId, string Endpoint, string Provider, string Model,
     long? InputTokens, long? OutputTokens, decimal? Cost,
-    [property: Description("Provider-specific usage measurements recorded for the event.")] JsonElement Usage);
+    [property: Description("Provider-specific usage measurements recorded for the event.")] JsonElement Usage,
+    [property: Description("The client name supplied for this event, if any.")] string? ClientName = null);

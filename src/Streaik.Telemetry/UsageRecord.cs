@@ -4,9 +4,12 @@ namespace Streaik.Telemetry;
 
 public sealed class UsageRecord
 {
+    public const int MaxClientNameLength = 2048;
+
     public Guid Id { get; init; } = Guid.NewGuid();
     public DateTimeOffset Timestamp { get; init; } = DateTimeOffset.UtcNow;
     public required string UserId { get; init; }
+    public string? ClientName { get; init; }
     public required string Endpoint { get; init; }
     public required string Provider { get; init; }
     public required string Model { get; init; }

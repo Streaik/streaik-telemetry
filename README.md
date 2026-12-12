@@ -6,5 +6,3 @@ Usage accounting for the Gateway and Agents runtime. Record model calls, token c
 - **SQL Server** — persistent usage storage
 - **MCP** — usage queries for authorized callers
 
-**Used by:** [streaik-gateway](https://github.com/Streaik/streaik-gateway) and [streaik-agents](https://github.com/Streaik/streaik-agents)
-
