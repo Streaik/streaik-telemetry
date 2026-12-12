@@ -143,6 +143,26 @@ public sealed class UsageTests
         Assert.DoesNotContain("DROP TABLE [dbo].[UsageRecords]", downgrade);
     }
 
+    [Fact]
+    public void ClientNormalizationScriptsBackfillBeforeRemovingEitherRepresentation()
+    {
+        using var db = new UsageDbContext(new DbContextOptionsBuilder<UsageDbContext>()
+            .UseSqlServer("Server=localhost;Database=StreaikTelemetry;Integrated Security=true").Options);
+        var migrator = db.GetService<IMigrator>();
+
+        var upgrade = migrator.GenerateScript("AddUsageClientName", "NormalizeUsageClients", MigrationsSqlGenerationOptions.Idempotent);
+        Assert.Contains("[ClientName] nvarchar(2048) NOT NULL", upgrade);
+        Assert.Contains("CREATE UNIQUE INDEX [IX_UsageClients_Digest]", upgrade);
+        Assert.Contains("FOREIGN KEY ([ClientId]) REFERENCES [dbo].[UsageClients] ([Id])", upgrade);
+        AssertOrdered(upgrade, "BEGIN TRANSACTION", "ADD [ClientId] int NULL", "INSERT INTO [dbo].[UsageClients]",
+            "UPDATE r SET [ClientId]", "THROW 51003", "ALTER VIEW [dbo].[UsageRecordsExpanded]",
+            "LEFT JOIN [dbo].[UsageClients]", "DROP COLUMN [ClientName]", "COMMIT");
+
+        var downgrade = migrator.GenerateScript("NormalizeUsageClients", "AddUsageClientName");
+        AssertOrdered(downgrade, "BEGIN TRANSACTION", "ADD [ClientName] nvarchar(2048) NULL", "UPDATE r SET [ClientName]",
+            "ALTER VIEW [dbo].[UsageRecordsExpanded]", "DROP TABLE [dbo].[UsageClients]", "DROP COLUMN [ClientId]", "COMMIT");
+    }
+
     private static void AssertOrdered(string sql, params string[] statements)
     {
         var offset = 0;

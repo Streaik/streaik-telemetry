@@ -16,6 +16,12 @@ public sealed class UsageDbContext(DbContextOptions<UsageDbContext> options) : D
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        var client = modelBuilder.Entity<UsageClient>();
+        client.ToTable("UsageClients", "dbo");
+        client.Property(row => row.ClientName).HasMaxLength(UsageRecord.MaxClientNameLength);
+        client.Property(row => row.Digest).HasColumnType("binary(32)");
+        client.HasIndex(row => row.Digest).IsUnique();
+
         var subject = modelBuilder.Entity<UsageSubject>();
         subject.ToTable("UsageSubjects", "dbo");
         subject.Property(row => row.Subject).HasMaxLength(400);
@@ -37,12 +43,12 @@ public sealed class UsageDbContext(DbContextOptions<UsageDbContext> options) : D
         var fact = modelBuilder.Entity<UsageEventRow>();
         fact.ToTable("UsageRecords", "dbo");
         fact.Property(row => row.Id).ValueGeneratedNever();
-        fact.Property(row => row.ClientName).HasMaxLength(UsageRecord.MaxClientNameLength);
         fact.Property(row => row.Cost).HasPrecision(28, 12);
         fact.Property(row => row.Usage).HasColumnType("nvarchar(max)");
         fact.HasOne<UsageSubject>().WithMany().HasForeignKey(row => row.SubjectId).OnDelete(DeleteBehavior.NoAction);
         fact.HasOne<UsageEndpoint>().WithMany().HasForeignKey(row => row.EndpointId).OnDelete(DeleteBehavior.NoAction);
         fact.HasOne<UsageTarget>().WithMany().HasForeignKey(row => row.TargetId).OnDelete(DeleteBehavior.NoAction);
+        fact.HasOne<UsageClient>().WithMany().HasForeignKey(row => row.ClientId).OnDelete(DeleteBehavior.NoAction);
         fact.HasIndex(row => new { row.SubjectId, row.Timestamp });
 
         var usage = modelBuilder.Entity<UsageRecord>();

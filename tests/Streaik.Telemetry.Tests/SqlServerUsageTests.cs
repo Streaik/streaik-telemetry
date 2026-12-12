@@ -72,24 +72,69 @@ public sealed class SqlServerUsageTests
     }
 
     [SqlServerFact]
+    public async Task ClientNormalizationPreservesExactNamesOnUpgradeAndRollback()
+    {
+        await WithDatabase(async (db, writer) =>
+        {
+            var longName = new string('x', UsageRecord.MaxClientNameLength - 2) + "🎯";
+            UsageRecord[] original =
+            [
+                Event(),
+                Event(clientName: ""),
+                Event(clientName: "Chat"),
+                Event(clientName: "Chat"),
+                Event(clientName: "chat"),
+                Event(clientName: "Chat "),
+                Event(clientName: longName)
+            ];
+
+            await db.Database.MigrateAsync("AddUsageTokenCounts");
+            foreach (var row in original)
+                await InsertLegacyAsync(db, row);
+            await db.Database.MigrateAsync("AddUsageClientName");
+            foreach (var row in original)
+            {
+                if (row.ClientName is { } name)
+                    await db.Database.ExecuteSqlAsync($"UPDATE [dbo].[UsageRecords] SET [ClientName] = {name} WHERE [Id] = {row.Id}");
+            }
+
+            await db.Database.MigrateAsync();
+            await AssertRows(db, original, normalized: true);
+            Assert.Equal(5, await CountAsync(db, "UsageClients"));
+
+            UsageRecord[] added = [Event(clientName: longName), Event(clientName: "Agents"), Event()];
+            foreach (var row in added)
+                await writer.WriteAsync(row, CancellationToken.None);
+            Assert.Equal(6, await CountAsync(db, "UsageClients"));
+
+            UsageRecord[] all = [.. original, .. added];
+            await AssertRows(db, all, normalized: true);
+            await db.Database.MigrateAsync("AddUsageClientName");
+            await AssertRows(db, all, normalized: true);
+        });
+    }
+
+    [SqlServerFact]
     public async Task FreshInstallReusesLookupsForParallelWritesAndRollsBackFailedEvents()
     {
         await WithDatabase(async (db, writer) =>
         {
             await db.Database.MigrateAsync();
-            var rows = Enumerable.Range(0, 12).Select(_ => Event()).ToArray();
+            var rows = Enumerable.Range(0, 12).Select(_ => Event(clientName: "Chat")).ToArray();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             await Task.WhenAll(rows.Select(row => writer.WriteAsync(row, timeout.Token)));
 
             Assert.Equal(1, await CountAsync(db, "UsageSubjects"));
             Assert.Equal(1, await CountAsync(db, "UsageEndpoints"));
             Assert.Equal(1, await CountAsync(db, "UsageTargets"));
+            Assert.Equal(1, await CountAsync(db, "UsageClients"));
 
-            var duplicateId = Event(id: rows[0].Id, subject: "other subject", endpoint: "/other", model: "other model");
+            var duplicateId = Event(id: rows[0].Id, subject: "other subject", endpoint: "/other", model: "other model", clientName: "Other client");
             await Assert.ThrowsAsync<SqlException>(() => writer.WriteAsync(duplicateId, CancellationToken.None));
             Assert.Equal(1, await CountAsync(db, "UsageSubjects"));
             Assert.Equal(1, await CountAsync(db, "UsageEndpoints"));
             Assert.Equal(1, await CountAsync(db, "UsageTargets"));
+            Assert.Equal(1, await CountAsync(db, "UsageClients"));
             await AssertRows(db, rows, normalized: true);
         });
     }
@@ -236,6 +281,7 @@ public sealed class SqlServerUsageTests
         "UsageSubjects" => "SELECT COUNT(*) AS [Value] FROM [dbo].[UsageSubjects]",
         "UsageEndpoints" => "SELECT COUNT(*) AS [Value] FROM [dbo].[UsageEndpoints]",
         "UsageTargets" => "SELECT COUNT(*) AS [Value] FROM [dbo].[UsageTargets]",
+        "UsageClients" => "SELECT COUNT(*) AS [Value] FROM [dbo].[UsageClients]",
         _ => throw new ArgumentOutOfRangeException(nameof(table))
     }).SingleAsync();
 }

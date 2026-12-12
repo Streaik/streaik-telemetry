@@ -10,10 +10,11 @@ internal sealed class SqlUsageWriter(IDbContextFactory<UsageDbContext> factory) 
         Resolve("UsageSubjects", "SubjectId", ("Subject", "@subject")) + "\n" +
         Resolve("UsageEndpoints", "EndpointId", ("Endpoint", "@endpoint")) + "\n" +
         Resolve("UsageTargets", "TargetId", ("Provider", "@provider"), ("Model", "@model")) + "\n" +
+        Resolve("UsageClients", "ClientId", ("ClientName", "@clientName")) + "\n" +
         """
         INSERT INTO [dbo].[UsageRecords]
-            ([Id], [Timestamp], [SubjectId], [EndpointId], [TargetId], [Usage], [Cost], [InputTokens], [OutputTokens], [ClientName])
-        VALUES (@id, @timestamp, @SubjectId, @EndpointId, @TargetId, @usage, @cost, @inputTokens, @outputTokens, @clientName);
+            ([Id], [Timestamp], [SubjectId], [EndpointId], [TargetId], [Usage], [Cost], [InputTokens], [OutputTokens], [ClientId])
+        VALUES (@id, @timestamp, @SubjectId, @EndpointId, @TargetId, @usage, @cost, @inputTokens, @outputTokens, @ClientId);
         """;
 
     public async Task WriteAsync(UsageRecord record, CancellationToken cancellationToken)
@@ -67,7 +68,7 @@ internal sealed class SqlUsageWriter(IDbContextFactory<UsageDbContext> factory) 
         return $"""
             DECLARE @{id} int, @{id}Digest binary(32) = {digest};
             SELECT @{id} = [Id] FROM [dbo].[{table}] WHERE [Digest] = @{id}Digest AND {exact};
-            IF @{id} IS NULL
+            IF @{id} IS NULL AND @{id}Digest IS NOT NULL
             BEGIN
                 -- Only the miss path takes a range/update lock. Recheck before inserting.
                 SELECT @{id} = [Id] FROM [dbo].[{table}] WITH (UPDLOCK, HOLDLOCK)

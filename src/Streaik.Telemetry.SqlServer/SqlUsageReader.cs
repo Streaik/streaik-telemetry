@@ -12,9 +12,12 @@ internal sealed class SqlUsageReader(IDbContextFactory<UsageDbContext> factory) 
     public Task<UsagePage<UsageUser>> ListUsersAsync(UsagePageRequest page, CancellationToken cancellationToken) =>
         ListDimensionAsync("users", page, (db, after) => db.Set<UsageSubject>().AsNoTracking()
             .Where(row => row.Id > after).OrderBy(row => row.Id).Select(row => new Dimension<UsageUser>(row.Id,
-                new(row.Subject, db.Set<UsageEventRow>().Where(evt => evt.SubjectId == row.Id && evt.ClientName != null)
-                    .OrderByDescending(evt => evt.Timestamp).ThenByDescending(evt => evt.Id)
-                    .Select(evt => evt.ClientName).FirstOrDefault()))), cancellationToken);
+                new(row.Subject, (
+                    from evt in db.Set<UsageEventRow>()
+                    join client in db.Set<UsageClient>() on evt.ClientId equals (int?)client.Id
+                    where evt.SubjectId == row.Id
+                    orderby evt.Timestamp descending, evt.Id descending
+                    select client.ClientName).FirstOrDefault()))), cancellationToken);
 
     public Task<UsagePage<UsageEndpointInfo>> ListEndpointsAsync(UsagePageRequest page, CancellationToken cancellationToken) =>
         ListDimensionAsync("endpoints", page, (db, after) => db.Set<UsageEndpoint>().AsNoTracking()

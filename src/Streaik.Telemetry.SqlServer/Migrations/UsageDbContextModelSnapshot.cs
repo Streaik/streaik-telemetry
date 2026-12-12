@@ -16,7 +16,7 @@ partial class UsageDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261212151544_AddUsageClientName";
+    public override string LastMigrationId => "20261212162753_NormalizeUsageClients";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -26,6 +26,31 @@ partial class UsageDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
         SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+
+        modelBuilder.Entity("Streaik.Telemetry.SqlServer.UsageClient", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<string>("ClientName")
+                    .IsRequired()
+                    .HasMaxLength(2048)
+                    .HasColumnType("nvarchar(2048)");
+
+                b.Property<byte[]>("Digest")
+                    .IsRequired()
+                    .HasColumnType("binary(32)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Digest")
+                    .IsUnique();
+
+                b.ToTable("UsageClients", "dbo");
+            });
 
         modelBuilder.Entity("Streaik.Telemetry.SqlServer.UsageEndpoint", b =>
             {
@@ -57,9 +82,8 @@ partial class UsageDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("uniqueidentifier");
 
-                b.Property<string>("ClientName")
-                    .HasMaxLength(2048)
-                    .HasColumnType("nvarchar(2048)");
+                b.Property<int?>("ClientId")
+                    .HasColumnType("int");
 
                 b.Property<decimal?>("Cost")
                     .HasPrecision(28, 12)
@@ -200,6 +224,11 @@ partial class UsageDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Streaik.Telemetry.SqlServer.UsageEventRow", b =>
             {
+                b.HasOne("Streaik.Telemetry.SqlServer.UsageClient", null)
+                    .WithMany()
+                    .HasForeignKey("ClientId")
+                    .OnDelete(DeleteBehavior.NoAction);
+
                 b.HasOne("Streaik.Telemetry.SqlServer.UsageEndpoint", null)
                     .WithMany()
                     .HasForeignKey("EndpointId")
