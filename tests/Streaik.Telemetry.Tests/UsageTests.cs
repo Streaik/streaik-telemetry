@@ -47,6 +47,11 @@ public sealed class UsageTests
 
     [Theory]
     [InlineData("""{"input_tokens":5,"output_tokens":2,"total_tokens":99}""", 5L, 2L)]
+    [InlineData("""{"input_tokens":2,"cache_creation_input_tokens":12962,"cache_read_input_tokens":115202,"output_tokens":1465}""", 128166L, 1465L)]
+    [InlineData("""{"input_tokens":4,"cache_creation_input_tokens":44150,"cache_read_input_tokens":null,"output_tokens":1688}""", 44154L, 1688L)]
+    [InlineData("""{"input_tokens":1437,"input_tokens_details":{"cache_write_tokens":1082,"cached_tokens":12},"output_tokens":2}""", 1437L, 2L)]
+    [InlineData("""{"promptTokens":1437,"completionTokens":2,"totalTokens":1439}""", 1437L, 2L)]
+    [InlineData("""{"input_tokens":9223372036854775807,"cache_read_input_tokens":1,"output_tokens":2}""", null, 2L)]
     [InlineData("""{"inputTokens":0,"outputTokens":2}""", 0L, 2L)]
     [InlineData("""{"prompt_tokens":5,"completion_tokens":0}""", 5L, 0L)]
     [InlineData("""{"promptTokens":5,"completionTokens":2}""", 5L, 2L)]
