@@ -30,6 +30,20 @@ public static class UsagePayload
         return (input, ReadCount(usage, "output_tokens", "outputTokens", "completion_tokens", "completionTokens", "total_output_tokens"));
     }
 
+    internal static (long? Input, long? Output) GoogleTokenCounts(JsonElement usage)
+    {
+        // Interactions already includes cache reads in input; tool prompts and thoughts are separate.
+        var input = ReadCount(usage, "total_input_tokens");
+        var output = ReadCount(usage, "total_output_tokens");
+        var (fallbackInput, fallbackOutput) = TokenCounts(usage);
+        return (input is { } i ? Add(i, ReadCount(usage, "total_tool_use_tokens") ?? 0)
+                : ReadCount(usage, "promptTokenCount") ?? fallbackInput,
+            output is { } o ? Add(o, ReadCount(usage, "total_thought_tokens") ?? 0)
+                : ReadCount(usage, "candidatesTokenCount") ?? fallbackOutput);
+
+        static long? Add(long count, long extra) => count <= long.MaxValue - extra ? count + extra : null;
+    }
+
     private static long? ReadCount(JsonElement usage, params ReadOnlySpan<string> names)
     {
         foreach (var name in names)

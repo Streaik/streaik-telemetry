@@ -7,14 +7,23 @@ namespace Streaik.Telemetry;
 /// <summary>Records explicitly selected AI usage. Storage failures do not fail the AI operation.</summary>
 public sealed class UsageRecorder(IUsageWriter writer, IUsageUserIdResolver users, ILogger<UsageRecorder> logger)
 {
-    public async Task RecordAsync(ClaimsPrincipal? principal, string endpoint, string provider, string model,
+    public Task RecordAsync(ClaimsPrincipal? principal, string endpoint, string provider, string model,
         JsonElement usage, decimal? cost = null, string? clientName = null)
+        => RecordCoreAsync(principal, endpoint, provider, model, usage, cost, clientName, nativeGoogle: false);
+
+    /// <summary>Records the upstream Google usage object, even when it has no recognized measurements.</summary>
+    public Task RecordNativeGoogleAsync(ClaimsPrincipal? principal, string endpoint, string provider, string model,
+        JsonElement usage, decimal? cost = null, string? clientName = null)
+        => RecordCoreAsync(principal, endpoint, provider, model, usage, cost, clientName, nativeGoogle: true);
+
+    private async Task RecordCoreAsync(ClaimsPrincipal? principal, string endpoint, string provider, string model,
+        JsonElement usage, decimal? cost, string? clientName, bool nativeGoogle)
     {
         try
         {
-            if (!UsagePayload.HasMeasurements(usage)) return;
+            if (nativeGoogle ? usage.ValueKind != JsonValueKind.Object : !UsagePayload.HasMeasurements(usage)) return;
             if (users.Resolve(principal) is not { } userId || string.IsNullOrWhiteSpace(userId)) return;
-            var (input, output) = UsagePayload.TokenCounts(usage);
+            var (input, output) = nativeGoogle ? UsagePayload.GoogleTokenCounts(usage) : UsagePayload.TokenCounts(usage);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
             await writer.WriteAsync(new UsageRecord
             {
