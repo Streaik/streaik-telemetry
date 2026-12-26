@@ -21,7 +21,8 @@ public sealed class UsageRecorder(IUsageWriter writer, IUsageUserIdResolver user
     {
         try
         {
-            if (nativeGoogle ? usage.ValueKind != JsonValueKind.Object : !UsagePayload.HasMeasurements(usage)) return;
+            if (usage.ValueKind != JsonValueKind.Object || !nativeGoogle && !UsagePayload.HasMeasurements(usage)
+                && !(cost is not null && !usage.EnumerateObject().Any())) return;
             if (users.Resolve(principal) is not { } userId || string.IsNullOrWhiteSpace(userId)) return;
             var (input, output) = nativeGoogle ? UsagePayload.GoogleTokenCounts(usage) : UsagePayload.TokenCounts(usage);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
